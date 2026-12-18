@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>نشوف سوا</title>
+<meta name="claude:search" content="تطبيق ويب لشخصين: مكالمة فيديو مباشرة ومشغل يوتيوب متزامن حتى يشوفون مسلسل سوا. الاتصال بنسخ ولصق كود. شبيه بـ Teleparty أو SharePlay.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#1b1224">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#fbf7fb;--fg:#2a1d33;--card:#fff;--ac:#c2417a;--mut:#7d6b88;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#1b1224;--fg:#f4eaf7;--card:#2a1d36;--mut:#b09bbd}}
+:root[data-theme=dark]{--bg:#1b1224;--fg:#f4eaf7;--card:#2a1d36;--mut:#b09bbd}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;padding:12px;max-width:900px;margin-inline:auto}
+h1{font-size:20px;margin:4px 0 12px}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px}
+button{background:var(--ac);color:#fff;border:0;border-radius:10px;padding:11px 14px;font-size:15px;margin:3px 0}
+button.s{background:transparent;color:var(--ac);border:1px solid var(--ac)}
+textarea,input{width:100%;background:var(--bg);color:var(--fg);border:1px solid var(--mut);border-radius:10px;padding:9px;font-size:14px;margin:4px 0}
+textarea{height:70px;direction:ltr}
+.row{display:flex;gap:8px}.row>*{flex:1}
+.hint{color:var(--mut);font-size:13px;margin:4px 0}
+#vids{display:flex;gap:8px;margin-bottom:8px}
+#vids video{width:50%;aspect-ratio:4/3;object-fit:cover;background:#000;border-radius:12px}
+#lv{transform:scaleX(-1)}
+button.off{background:#777}
+#yt{width:100%;aspect-ratio:16/9;border:0;background:#000;display:block}
+#ytbox{margin:10px -12px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<h1 id="ttl">🍿 نشوف سوا</h1>
+
+
+<div class="card" id="conn">
+  <div id="st" class="hint">اضغطي "سوّي غرفة" وابعثي الرمز للشخص الثاني، وهو يكتبه ويدخل.</div>
+  <button id="mk" style="width:100%">سوّي غرفة</button>
+  <div id="mine" class="hide" style="text-align:center;font-size:34px;letter-spacing:6px;font-weight:700;margin:8px 0" dir="ltr"></div>
+  <div class="hint">أو إذا وصلج رمز، اكتبيه هنا:</div>
+  <div class="row"><input id="code" dir="ltr" placeholder="الرمز" maxlength="6" style="text-transform:uppercase"><button id="join" class="s">ادخل</button></div>
+</div>
+
+<div class="card">
+  <input id="url" dir="ltr" placeholder="الصق رابط يوتيوب هنا">
+  <button id="load" style="width:100%">شغّل للاثنين</button>
+  <div id="ytbox" class="hide"><iframe id="yt" allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe></div>
+  <div class="hint">أي واحد يوقف أو يشغل أو يقدّم، يصير عند الثاني نفس الشي.</div>
+</div>
+
+<div id="vids"><video id="rv" autoplay playsinline></video><video id="lv" autoplay playsinline muted></video></div>
+<div class="row" style="margin-bottom:12px"><button id="bm">🎤 المايك شغال</button><button id="bc">📷 الكاميرا شغالة</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+var peer, dc, stream, ignoreUntil = 0, curTime = 0, ready = false;
+var $ = function(i){return document.getElementById(i)};
+function show(i,v){$(i).classList.toggle('hide',!v)}
+function status(t){$('st').textContent=t}
+async function cam(){
+  if(stream) return;
+  try{
+    stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:'user'},audio:true});
+    $('lv').srcObject = stream;
+  }catch(e){ stream = null; status('الكاميرا ما اشتغلت، راح نكمل بدونها (المزامنة تشتغل).') }
+}
+function setup(c){
+  dc = c;
+  c.on('open',function(){ status('✅ متصلين! تكدرون تشوفون سوا.'); show('conn',false) });
+  c.on('data',function(m){ onRemote(m) });
+  c.on('close',function(){ status('⚠️ انقطع الاتصال.'); show('conn',true) });
+}
+function gotCall(c){ c.on('stream',function(r){ $('rv').srcObject = r }) }
+function newPeer(id){
+  peer = id ? new Peer(id) : new Peer();
+  peer.on('error',function(e){ status('مشكلة: '+(e.type==='peer-unavailable'?'الرمز غلط أو الغرفة مو مفتوحة.':e.type)) });
+  return peer;
+}
+$('mk').onclick = async function(){
+  await cam();
+  var code = Math.random().toString(36).slice(2,8).toUpperCase();
+  newPeer('wt-'+code);
+  peer.on('open',function(){ $('mine').textContent = code; show('mine',true); status('ابعثي هذا الرمز للشخص الثاني وانتظريه...') });
+  peer.on('connection',setup);
+  peer.on('call',function(c){ c.answer(stream||undefined); gotCall(c) });
+};
+$('join').onclick = async function(){
+  var code = $('code').value.trim().toUpperCase();
+  if(code.length<4){ status('اكتب الرمز.'); return }
+  await cam(); status('جاري الاتصال...');
+  newPeer();
+  peer.on('open',function(){
+    setup(peer.connect('wt-'+code,{reliable:true}));
+    if(stream){ var c = peer.call('wt-'+code,stream); gotCall(c) }
+  });
+};
+function tog(kind,btn,on,off){
+  if(!stream){ show('conn',true); status('ما كو كاميرا أو مايك شغال.'); return }
+  var ts = stream.getTracks().filter(function(t){return t.kind===kind});
+  if(!ts.length) return;
+  var v = !ts[0].enabled; ts.forEach(function(t){t.enabled=v});
+  btn.textContent = v?on:off; btn.classList.toggle('off',!v);
+}
+$('bm').onclick = function(){ tog('audio',this,'🎤 المايك شغال','🔇 المايك مطفي') };
+$('bc').onclick = function(){ tog('video',this,'📷 الكاميرا شغالة','🚫 الكاميرا مطفية') };
+function send(o){ if(dc && dc.open) dc.send(o) }
+
+/* YouTube */
+function vid(u){
+  var m = u.match(/(?:v=|youtu\.be\/|embed\/|shorts\/)([\w-]{11})/);
+  return m ? m[1] : (/^[\w-]{11}$/.test(u.trim()) ? u.trim() : null);
+}
+function loadVid(id){
+  ready = false; show('ytbox',true); show('conn',false); show('ttl',false);
+  $('yt').src = 'https://www.youtube.com/embed/'+id+'?enablejsapi=1&playsinline=1&rel=0';
+}
+$('yt').onload = function(){
+  ready = true;
+  $('yt').contentWindow.postMessage(JSON.stringify({event:'listening',id:1}),'*');
+};
+function cmd(f,a){ $('yt').contentWindow.postMessage(JSON.stringify({event:'command',func:f,args:a||[]}),'*') }
+$('load').onclick = function(){
+  var id = vid($('url').value);
+  if(!id){ status('الرابط مو صحيح.'); return }
+  loadVid(id); send({t:'load',id:id});
+};
+window.addEventListener('message',function(e){
+  if(e.source !== $('yt').contentWindow) return;
+  var d; try{ d = JSON.parse(e.data) }catch(x){ return }
+  if(d.event==='infoDelivery' && d.info){
+    if(typeof d.info.currentTime==='number') curTime = d.info.currentTime;
+    if(typeof d.info.playerState==='number' && Date.now()>ignoreUntil){
+      var s = d.info.playerState;
+      if(s===1) send({t:'play',time:curTime});
+      if(s===2) send({t:'pause',time:curTime});
+    }
+  }
+});
+function onRemote(m){
+  ignoreUntil = Date.now()+1500;
+  if(m.t==='load') loadVid(m.id);
+  else if(ready){
+    cmd('seekTo',[m.time,true]);
+    cmd(m.t==='play'?'playVideo':'pauseVideo');
+  }
+}
+</script>
+</body>
+</html>
